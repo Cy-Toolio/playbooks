@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snowflake Key Decryption Playbook</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff; --surface: #f7f6f3; --border: #e9e9e7;
+    --text: #37352f; --text-secondary: #787774; --text-tertiary: #9b9a97;
+    --accent: #2383e2; --accent-bg: #e8f1fb;
+    --callout-bg: #f1f1ef; --callout-tip: #edfaf1; --callout-tip-border: #4caf50;
+    --callout-warn: #fef9ef; --callout-warn-border: #f0a500;
+    --callout-info: #e8f1fb; --callout-info-border: #2383e2;
+    --code-bg: #f1f1ef; --code-border: #e3e3e0;
+    --tag-bg: #f1f1ef; --divider: #e9e9e7;
+    --sidebar-bg: #fbfbfa; --sidebar-hover: #efefee;
+    --check-done: #4caf50; --win-color: #0078d4;
+  }
+  body { font-family: 'Inter', -apple-system, sans-serif; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.7; min-height: 100vh; }
+  .layout { display: flex; min-height: 100vh; }
+
+  /* Sidebar */
+  .sidebar { width: 240px; min-height: 100vh; background: var(--sidebar-bg); border-right: 1px solid var(--border); padding: 20px 0; position: fixed; top: 0; left: 0; overflow-y: auto; }
+  .sidebar-header { padding: 8px 16px 16px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+  .sidebar-logo { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text); text-decoration: none; }
+  .sidebar-logo .icon { width: 20px; height: 20px; background: #37352f; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: white; font-size: 11px; }
+  .sidebar-section { padding: 4px 8px; }
+  .sidebar-item { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 4px; font-size: 13px; color: var(--text-secondary); cursor: pointer; transition: background 0.1s; text-decoration: none; }
+  .sidebar-item:hover { background: var(--sidebar-hover); color: var(--text); }
+  .sidebar-item.active { background: var(--sidebar-hover); color: var(--text); font-weight: 500; }
+  .os-global-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--border); margin-top: 12px; font-size: 12px; color: var(--text-tertiary); }
+  .os-global-bar span { font-weight: 500; }
+  .os-pill-group { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .os-pill { padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer; background: none; border: none; font-family: 'Inter', sans-serif; color: var(--text-tertiary); transition: all 0.15s; display: flex; align-items: center; gap: 4px; }
+  .os-pill:first-child { border-right: 1px solid var(--border); }
+  .os-pill.active-win { background: #e8f3fc; color: var(--win-color); }
+  .os-pill.active-mac { background: #f1f1ef; color: #333; }
+
+  /* Main */
+  .main { margin-left: 240px; flex: 1; max-width: 900px; padding: 60px 96px 120px; }
+  .page-header { margin-bottom: 40px; }
+  .page-emoji { font-size: 48px; margin-bottom: 12px; display: block; }
+  .page-title { font-size: 36px; font-weight: 700; color: var(--text); letter-spacing: -0.5px; line-height: 1.2; margin-bottom: 16px; }
+  .page-meta { display: flex; gap: 24px; font-size: 13px; color: var(--text-tertiary); align-items: center; flex-wrap: wrap; }
+  .page-meta-item { display: flex; align-items: center; gap: 6px; }
+  .tag { display: inline-flex; align-items: center; padding: 2px 8px; background: var(--tag-bg); border-radius: 4px; font-size: 12px; font-weight: 500; color: var(--text-secondary); gap: 4px; }
+  .tag.blue { background: var(--accent-bg); color: var(--accent); }
+  .tag.green { background: #edfaf1; color: #2a7a3a; }
+  .tag.orange { background: #fff3e0; color: #e65100; }
+  .tag.gray { background: #f1f1ef; color: #555; }
+
+  hr.notion-divider { border: none; border-top: 1px solid var(--divider); margin: 24px 0; }
+  h2.notion-h2 { font-size: 20px; font-weight: 600; margin: 36px 0 8px; padding-top: 4px; }
+  h3.notion-h3 { font-size: 16px; font-weight: 600; margin: 24px 0 6px; }
+  p.notion-p { margin: 6px 0; color: var(--text); }
+
+  /* Callouts */
+  .callout { display: flex; gap: 12px; padding: 14px 16px; border-radius: 4px; margin: 12px 0; font-size: 14px; line-height: 1.6; }
+  .callout.info { background: var(--callout-info); border-left: 3px solid var(--callout-info-border); }
+  .callout.tip { background: var(--callout-tip); border-left: 3px solid var(--callout-tip-border); }
+  .callout.warn { background: var(--callout-warn); border-left: 3px solid var(--callout-warn-border); }
+  .callout.neutral { background: var(--callout-bg); border-left: 3px solid #c7c6c3; }
+  .callout-icon { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+  .callout-body { flex: 1; }
+  .callout-body strong { font-weight: 600; display: block; margin-bottom: 2px; }
+
+  /* OS-tabbed code block */
+  .os-code-block { border: 1px solid var(--code-border); border-radius: 6px; margin: 10px 0; overflow: hidden; background: var(--code-bg); font-family: 'JetBrains Mono', monospace; }
+  .os-tabs { display: flex; border-bottom: 1px solid var(--code-border); background: rgba(0,0,0,0.03); }
+  .os-tab { padding: 7px 14px; font-size: 11px; font-weight: 600; font-family: 'Inter', sans-serif; cursor: pointer; border: none; background: none; color: var(--text-tertiary); border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 5px; transition: all 0.15s; text-transform: uppercase; letter-spacing: 0.4px; }
+  .os-tab:hover { color: var(--text); background: rgba(0,0,0,0.03); }
+  .os-tab.active { color: var(--text); border-bottom-color: var(--text); }
+  .os-tab.win.active { color: var(--win-color); border-bottom-color: var(--win-color); }
+  .os-tab.mac.active { color: #333; border-bottom-color: #333; }
+  .os-tab-actions { margin-left: auto; display: flex; align-items: center; padding-right: 10px; }
+  .copy-btn { font-size: 11px; color: var(--text-tertiary); background: none; border: none; cursor: pointer; font-family: 'Inter', sans-serif; padding: 2px 8px; border-radius: 3px; transition: all 0.15s; display: flex; align-items: center; gap: 4px; }
+  .copy-btn:hover { background: var(--border); color: var(--text); }
+  .copy-btn.copied { color: var(--check-done); }
+  .os-panel { display: none; padding: 14px 16px; }
+  .os-panel.active { display: block; }
+  .code-body { font-size: 13px; line-height: 1.6; white-space: pre; overflow-x: auto; color: var(--text); }
+  .code-body .comment { color: #888; }
+  .code-body .flag { color: #0070c1; }
+  .code-body .string { color: #a31515; }
+  .code-body .cmd { color: #007a00; font-weight: 500; }
+  .code-body .placeholder { color: #795e26; font-style: italic; }
+
+  /* Plain code block */
+  .code-block { background: var(--code-bg); border: 1px solid var(--code-border); border-radius: 4px; margin: 10px 0; overflow: hidden; font-family: 'JetBrains Mono', monospace; }
+  .code-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid var(--code-border); background: rgba(0,0,0,0.03); }
+  .code-lang { font-size: 11px; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.5px; font-family: 'Inter', sans-serif; }
+  .code-block .code-body { padding: 14px 16px; }
+  code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; background: var(--code-bg); border: 1px solid var(--code-border); padding: 1px 5px; border-radius: 3px; color: #c7254e; }
+
+  /* Steps */
+  .steps { margin: 12px 0; }
+  .step { display: flex; gap: 14px; margin: 10px 0; align-items: flex-start; }
+  .step-num { width: 22px; height: 22px; background: var(--text); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; margin-top: 2px; }
+  .step-content { flex: 1; }
+  .step-content strong { font-weight: 600; }
+
+  /* Checklist */
+  .checklist { margin: 8px 0; }
+  .check-item { display: flex; align-items: flex-start; gap: 10px; padding: 3px 0; font-size: 14px; }
+  .check-box { width: 16px; height: 16px; border: 1.5px solid var(--text-tertiary); border-radius: 3px; flex-shrink: 0; margin-top: 3px; display: flex; align-items: center; justify-content: center; }
+  .check-box.done { background: var(--check-done); border-color: var(--check-done); color: white; font-size: 10px; }
+
+  /* Table */
+  .notion-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  .notion-table th { text-align: left; padding: 8px 12px; background: var(--surface); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-secondary); border: 1px solid var(--border); }
+  .notion-table td { padding: 8px 12px; border: 1px solid var(--border); vertical-align: top; }
+  .notion-table tr:hover td { background: var(--surface); }
+
+  /* Toggle */
+  .toggle { margin: 6px 0; }
+  .toggle-header { display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 4px 6px; border-radius: 4px; font-weight: 500; font-size: 14px; user-select: none; }
+  .toggle-header:hover { background: var(--surface); }
+  .toggle-arrow { font-size: 11px; color: var(--text-tertiary); transition: transform 0.15s; width: 14px; }
+  .toggle-header.open .toggle-arrow { transform: rotate(90deg); }
+  .toggle-body { display: none; padding: 4px 0 4px 20px; }
+  .toggle-body.open { display: block; }
+
+  /* Breadcrumb */
+  .breadcrumb { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-tertiary); margin-bottom: 32px; }
+  .breadcrumb a { color: var(--text-tertiary); text-decoration: none; }
+  .breadcrumb a:hover { color: var(--text); }
+  .section { scroll-margin-top: 20px; }
+
+  @media (max-width: 768px) { .sidebar { display: none; } .main { margin-left: 0; padding: 40px 24px 80px; } }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <nav class="sidebar">
+    <div class="sidebar-header">
+      <a href="#" class="sidebar-logo">
+        <div class="icon">❄</div>
+        <span>Data Eng Playbooks</span>
+      </a>
+    </div>
+    <div class="sidebar-section">
+      <a href="#overview" class="sidebar-item active">📄 Overview</a>
+      <a href="#prerequisites" class="sidebar-item">✅ Prerequisites</a>
+      <a href="#setup" class="sidebar-item">⚙️ Setup &amp; Install</a>
+      <a href="#decrypt" class="sidebar-item">🔓 Decrypt the Key</a>
+      <a href="#connect" class="sidebar-item">🔌 Connect to Snowflake</a>
+      <a href="#troubleshooting" class="sidebar-item">🛠️ Troubleshooting</a>
+      <a href="#reference" class="sidebar-item">📋 Quick Reference</a>
+    </div>
+    <div class="os-global-bar">
+      <span>OS:</span>
+      <div class="os-pill-group">
+        <button class="os-pill active-win" id="global-win" onclick="setGlobalOS('win')">🪟 Win</button>
+        <button class="os-pill" id="global-mac" onclick="setGlobalOS('mac')">🍎 Mac</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="main">
+    <div class="breadcrumb">
+      <a href="#">Data Eng Playbooks</a><span>›</span><span>Snowflake</span><span>›</span><span>Key Decryption</span>
+    </div>
+
+    <div class="page-header">
+      <span class="page-emoji">🔑</span>
+      <h1 class="page-title">Snowflake Private Key Decryption Playbook</h1>
+      <div class="page-meta">
+        <div class="page-meta-item">📅 Last updated: March 2026</div>
+        <div class="page-meta-item">
+          <span class="tag blue">🪟 Windows</span>
+          <span class="tag gray">🍎 macOS</span>
+          <span class="tag green">PowerShell / Bash</span>
+          <span class="tag orange">Snowflake</span>
+        </div>
+      </div>
+    </div>
+
+    <hr class="notion-divider">
+
+    <div class="section" id="overview">
+      <h2 class="notion-h2">📌 Overview</h2>
+      <p class="notion-p">When a client provides a Snowflake private key with a passphrase, the key file is encrypted and must be decrypted before it can be used for authentication. This playbook covers the full process on both <strong>Windows (PowerShell)</strong> and <strong>macOS (Terminal/Bash)</strong>.</p>
+      <div class="callout info">
+        <span class="callout-icon">ℹ️</span>
+        <div class="callout-body">
+          <strong>What you'll end up with</strong>
+          A decrypted <code>.p8</code> key file ready to use with Snowflake connectors, Python, or BI tools. Both the encrypted and decrypted files will have <code>-----BEGIN PRIVATE KEY-----</code> headers — that's normal for PKCS#8 format.
+        </div>
+      </div>
+    </div>
+
+    <hr class="notion-divider">
+
+    <div class="section" id="prerequisites">
+      <h2 class="notion-h2">✅ Prerequisites</h2>
+      <div class="checklist">
+        <div class="check-item"><div class="check-box done">✓</div><span>Encrypted private key file from the client (e.g. <code>encrypted_key.p8</code>)</span></div>
+        <div class="check-item"><div class="check-box done">✓</div><span>Passphrase for the key (provided separately by the client)</span></div>
+        <div class="check-item"><div class="check-box"></div><span><strong>Windows:</strong> PowerShell + OpenSSL installed &nbsp;|&nbsp; <strong>macOS:</strong> Terminal (OpenSSL via Homebrew recommended)</span></div>
+      </div>
+      <div class="callout warn">
+        <span class="callout-icon">⚠️</span>
+        <div class="callout-body">
+          <strong>Security reminder</strong>
+          Never commit decrypted key files to Git or share them over Slack/email. Store them in a secure secrets manager or local-only directory.
+        </div>
+      </div>
+    </div>
+
+    <hr class="notion-divider">
+
+    <div class="section" id="setup">
+      <h2 class="notion-h2">⚙️ Setup — Install OpenSSL</h2>
+      <p class="notion-p">First, check if OpenSSL is already available:</p>
+
+      <div class="os-code-block" data-group="check-openssl">
+        <div class="os-tabs">
+          <button class="os-tab win active" onclick="switchTab(this,'win','check-openssl')">🪟 PowerShell</button>
+          <button class="os-tab mac" onclick="switchTab(this,'mac','check-openssl')">🍎 Terminal</button>
+          <div class="os-tab-actions"><button class="copy-btn" onclick="copyActivePanel(this)">⎘ Copy</button></div>
+        </div>
+        <div class="os-panel win active"><div class="code-body">openssl version</div></div>
+        <div class="os-panel mac"><div class="code-body">openssl version</div></div>
+      </div>
+
+      <p class="notion-p">If you see <code>OpenSSL 3.x.x</code> — you're all set, skip to the next section.</p>
+
+      <h3 class="notion-h3">🪟 Windows — Install via Chocolatey</h3>
+      <p class="notion-p">Check if Chocolatey is installed:</p>
+
+      <div class="os-code-block" data-group="choco-check">
+        <div class="os-tabs">
+          <button class="os-tab win active" onclick="switchTab(this,'win','choco-check')">🪟 PowerShell</button>
+          <div class="os-tab-actions"><button class="copy-btn" onclick="copyActivePanel(this)">⎘ Copy</button></div>
+        </div>
+        <div class="os-panel win active"><div class="code-body">choco --version</div></div>
+      </div>
+
+      <div class="toggle">
+        <div class="toggle-header" onclick="toggleSection(this)">
+          <span class="toggle-arrow">▶</span>
+          <span>Don't have Chocolatey? Install it first (run PowerShell as Administrator)</span>
+        </div>
+        <div class="toggle-body">
+          <div class="os-code-block" data-group="choco-install">
+            <div class="os-tabs">
+              <button class="os-tab win active" onclick="switchTab(this,'win','choco-install')">🪟 PowerShell (Admin)</button>
+              <div class="os-tab-actions"><button class="copy-btn" onclick="copyActivePanel(this)">⎘ Copy</button></div>
+            </div>
+            <div class="os-panel win active"><div class="code-body">Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))</div></div>
+          </div>
+        </div>
+      </div>
+
+      <p class="notion-p">Install OpenSSL via Chocolatey (run as Administrator):</p>
+      <div class="os-code-block" data-group="choco-openssl">
+        <div class="os-tabs">
+          <button class="os-tab win active" onclick="switchTab(this,'win','choco-openssl')">🪟 PowerShell (Admin)</button>
+          <div class="os-tab-actions"><button class="copy-btn" onclick="copyActivePanel(this)">⎘ Copy</button></div>
+        </div>
+        <div class="os-panel win active"><div class="code-body">choco install openssl -y</div></div>
+      </div>
+
+      <p class="notion-p">Add OpenSSL to your PATH permanently (then close and reopen PowerShell):</p>
+      <div class="os-code-block" data-group="path-fix">
+        <div class="os-tabs">
+          <button class="os-tab win active" onclick="switchTab(this,'win','path-fix')">🪟 PowerShell (Admin)</button>
+          <div class="os-tab-actions"><button class="copy-btn" onclick="copyActivePanel(this)">⎘ Copy</button></div>
+        </div>
+        <div class="os-panel win active"><div class="code-body">[System.Environment]::SetEnvironmentVariable("Path", $env:Path + ";C:\Program Files\OpenSSL-Win64\bin", [System.EnvironmentVariableTarget]::Machine)</div></div>
+      </div>
+
+      <h3 class="notion-h3">🍎 macOS — Install via Homebrew</h3>
+      <p class="notion-p">macOS ships with LibreSSL which can cause issues. Install the full OpenSSL via Homebrew:</p>
+
+      <div class="os-code-block" data-group="brew-openssl">
+        <div class="os-tabs">
+          <button class="os-tab mac active" onclick="switchTab(this,'mac','brew-openssl')">🍎 Terminal</button>
+          <div class="os-tab-actions"><button class="copy-btn" onclick="copyActivePanel(this)">⎘ Copy</button></div>
+        </div>
+        <div class="os-panel mac active"><div class="code-body"><span class="comment"># Install Homebrew if you don't have it</span>
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+
+<span class="comment"># Install OpenSSL</span>
+brew install openssl
+
+<span class="comment"># Add to PATH (run once, then restart terminal)</span>
+echo 'export PATH="/opt/homebrew/opt/openssl/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+
+<span class="comment"># Verify</span>
+openssl version</div></div>
+      </div>
+
+      <div class="callout neutral">
+        <span class="callout-icon">📝</span>
+        <div class="callout-body">
+          <strong>macOS note</strong>
+          If <code>openssl version</code> still shows LibreSSL after the above, use the full path directly: <code>/opt/homebrew/opt/openssl/bin/openssl</code>
+        </div>
+      </div>
+    </div>
+
+    <hr class="notion-divider">
+
+    <div class="section" id="decrypt">
+      <h2 class="notion-h2">🔓 Decrypting the Key</h2>
+      <div class="callout neutral">
+        <span class="callout-icon">📝</span>
+        <div class="callout-body">
+          Snowflake uses <strong>PKCS#8 format</strong>. The key header says <code>-----BEGIN PRIVATE KEY-----</code> whether encrypted or not — this is expected and normal.
+        </div>
+      </div>
+
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-content">
+            <strong>Save the key file</strong> to a local folder. Make sure it has valid PEM headers:
+            <div class="code-block" style="margin-top:8px">
+              <div class="code-header"><span class="code-lang">Key file format</span></div>
+              <div class="code-body" style="padding:14px 16px">-----BEGIN PRIVATE KEY-----
+MIIFJDBWBgkqhk...
+...
+-----END PRIVATE KEY-----</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-content">
+            <strong>Navigate to the folder</strong> containing your key file:
+            <div class="os-code-block" data-group="cd-step" style="margin-top:8px">
+              <div class="os-tabs">
+                <button class="os-tab win active" onclick="switchTab(this,'win','cd-step')">🪟 PowerShell</button>
+                <button class="os-tab mac" onclick="switchTab(this,'mac','cd-step')">🍎 Terminal</button>
+                <div class="os-tab-actions"><button class="copy-btn" onclick="copyActivePanel(this)">⎘ Copy</button></div>
+              </div>
+              <div class="os-panel win active"><div class="code-body">cd C:\keys</div></div>
+              <div class="os-panel mac"><div class="code-body">cd ~/keys</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-content">
+            <strong>Run the decryption command</strong> — replace <code>YOUR_PASSPHRASE</code> with the actual passphrase:
+            <div class="os-code-block" data-group="decrypt-cmd" style="margin-top:8px">
+              <div class="os-tabs">
+                <button class="os-tab win active" onclick="switchTab(this,'win','decrypt-cmd')">🪟 PowerShell</button>
+                <button class="os-tab mac" onclick="switchTab(this,'mac','decrypt-cmd')">🍎 Terminal</button>
+                <div class="os-tab-actions"><button class="copy-btn" onclick="copyActivePanel(this)">⎘ Copy</button></div>
+              </div>
+              <div class="os-panel win active"><div class="code-body">openssl pkey -in encrypted_key.p8 -out decrypted_key.p8 -passin pass:<span class="placeholder">YOUR_PASSPHRASE</span></div></div>
+              <div class="os-panel mac"><div class="code-body">openssl pkey -in encrypted_key.p8 -out decrypted_key.p8 -passin pass:<span class="placeholder">YOUR_PASSPHRASE</span></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">4</div>
+          <div class="step-content">
+            <strong>Verify the output file was created:</strong>
+            <div class="os-code-block" data-group="verify-step" style="margin-top:8px">
+              <div class="os-tabs">
+                <button class="os-tab win active" onclick="switchTab(this,'win','verify-step')">🪟 PowerShell</button>
+                <button class="os-tab mac" onclick="switchTab(this,'mac','verify-step')">🍎 Terminal</button>
+                <div class="os-tab-actions"><button class="copy-btn" onclick="copyActivePanel(this)">⎘ Copy</button></div>
+              </div>
+              <div class="os-panel win active"><div class="code-body">dir decrypted_key.p8</div></div>
+              <div class="os-panel mac"><div class="code-body">ls -lh decrypted_key.p8</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout tip">
+        <span class="callout-icon">💡</span>
+        <div class="callout-body">
+          <strong>No output = success</strong>
+          OpenSSL doesn't print a success message. Silence means it worked. If something went wrong, it will print an explicit error.
+        </div>
+      </div>
+    </div>
+
+    <hr class="notion-divider">
+
+    <div class="section" id="connect">
+      <h2 class="notion-h2">🔌 Connecting to Snowflake</h2>
+      <p class="notion-p">Once you have the decrypted key, use it to authenticate with Snowflake.</p>
+
+      <h3 class="notion-h3">Python (snowflake-connector-python)</h3>
+      <div class="os-code-block" data-group="python-connect">
+        <div class="os-tabs">
+          <button class="os-tab win active" onclick="switchTab(this,'win','python-connect')">🪟 Windows path</button>
+          <button class="os-tab mac" onclick="switchTab(this,'mac','python-connect')">🍎 macOS path</button>
+          <div class="os-tab-actions"><button class="copy-btn" onclick="copyActivePanel(this)">⎘ Copy</button></div>
+        </div>
+        <div class="os-panel win active"><div class="code-body">import snowflake.connector
+
+conn = snowflake.connector.connect(
+    user=<span class="string">"YOUR_USER"</span>,
+    account=<span class="string">"YOUR_ACCOUNT"</span>,
+    private_key_file=<span class="string">"C:/keys/decrypted_key.p8"</span>
+)</div></div>
+        <div class="os-panel mac"><div class="code-body">import snowflake.connector
+
+conn = snowflake.connector.connect(
+    user=<span class="string">"YOUR_USER"</span>,
+    account=<span class="string">"YOUR_ACCOUNT"</span>,
+    private_key_file=<span class="string">"/Users/yourname/keys/decrypted_key.p8"</span>
+)</div></div>
+      </div>
+
+      <div class="callout tip">
+        <span class="callout-icon">💡</span>
+        <div class="callout-body">
+          <strong>Skip decryption entirely</strong>
+          Pass the passphrase directly to the connector and use the encrypted key as-is:
+          <div class="os-code-block" data-group="python-skip" style="margin-top:8px">
+            <div class="os-tabs">
+              <button class="os-tab win active" onclick="switchTab(this,'win','python-skip')">🪟 Windows path</button>
+              <button class="os-tab mac" onclick="switchTab(this,'mac','python-skip')">🍎 macOS path</button>
+              <div class="os-tab-actions"><button class="copy-btn" onclick="copyActivePanel(this)">⎘ Copy</button></div>
+            </div>
+            <div class="os-panel win active"><div class="code-body">conn = snowflake.connector.connect(
+    user=<span class="string">"YOUR_USER"</span>,
+    account=<span class="string">"YOUR_ACCOUNT"</span>,
+    private_key_file=<span class="string">"C:/keys/encrypted_key.p8"</span>,
+    private_key_file_pwd=<span class="string">"YOUR_PASSPHRASE"</span>
+)</div></div>
+            <div class="os-panel mac"><div class="code-body">conn = snowflake.connector.connect(
+    user=<span class="string">"YOUR_USER"</span>,
+    account=<span class="string">"YOUR_ACCOUNT"</span>,
+    private_key_file=<span class="string">"/Users/yourname/keys/encrypted_key.p8"</span>,
+    private_key_file_pwd=<span class="string">"YOUR_PASSPHRASE"</span>
+)</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <hr class="notion-divider">
+
+    <div class="section" id="troubleshooting">
+      <h2 class="notion-h2">🛠️ Troubleshooting</h2>
+      <table class="notion-table">
+        <thead>
+          <tr><th>Error</th><th>OS</th><th>Likely Cause</th><th>Fix</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>openssl is not recognized</code></td>
+            <td>🪟</td>
+            <td>OpenSSL not in PATH</td>
+            <td>Add <code>C:\Program Files\OpenSSL-Win64\bin</code> to system PATH, reopen PowerShell</td>
+          </tr>
+          <tr>
+            <td><code>openssl: command not found</code></td>
+            <td>🍎</td>
+            <td>OpenSSL not installed</td>
+            <td>Run <code>brew install openssl</code> and add to PATH via <code>~/.zshrc</code></td>
+          </tr>
+          <tr>
+            <td><code>no such file or directory</code></td>
+            <td>Both</td>
+            <td>Wrong working directory</td>
+            <td>Use <code>cd</code> to navigate to the folder containing your key file first</td>
+          </tr>
+          <tr>
+            <td><code>bad decrypt</code> / <code>wrong password</code></td>
+            <td>Both</td>
+            <td>Incorrect passphrase</td>
+            <td>Double-check passphrase — watch for trailing spaces or special characters</td>
+          </tr>
+          <tr>
+            <td>Output file is empty</td>
+            <td>Both</td>
+            <td>Decryption failed silently</td>
+            <td>Re-run without <code>-out</code> to see the error printed to terminal</td>
+          </tr>
+          <tr>
+            <td>Both files have same header</td>
+            <td>Both</td>
+            <td>Expected behavior</td>
+            <td>PKCS#8 always uses <code>BEGIN PRIVATE KEY</code> — verify the file <em>contents</em> differ</td>
+          </tr>
+          <tr>
+            <td>LibreSSL errors</td>
+            <td>🍎</td>
+            <td>macOS default OpenSSL is LibreSSL</td>
+            <td>Use Homebrew OpenSSL: <code>/opt/homebrew/opt/openssl/bin/openssl</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <hr class="notion-divider">
+
+    <div class="section" id="reference">
+      <h2 class="notion-h2">📋 Quick Reference</h2>
+      <p class="notion-p">Full flow in one block — copy and go:</p>
+
+      <div class="os-code-block" data-group="full-flow">
+        <div class="os-tabs">
+          <button class="os-tab win active" onclick="switchTab(this,'win','full-flow')">🪟 PowerShell — Full Flow</button>
+          <button class="os-tab mac" onclick="switchTab(this,'mac','full-flow')">🍎 Terminal — Full Flow</button>
+          <div class="os-tab-actions"><button class="copy-btn" onclick="copyActivePanel(this)">⎘ Copy</button></div>
+        </div>
+        <div class="os-panel win active"><div class="code-body"><span class="comment"># 1. Verify OpenSSL is installed</span>
+openssl version
+
+<span class="comment"># 2. Navigate to your key file location</span>
+cd C:\keys
+
+<span class="comment"># 3. Decrypt the key</span>
+openssl pkey -in encrypted_key.p8 -out decrypted_key.p8 -passin pass:<span class="placeholder">YOUR_PASSPHRASE</span>
+
+<span class="comment"># 4. Confirm output file was created</span>
+dir decrypted_key.p8</div></div>
+        <div class="os-panel mac"><div class="code-body"><span class="comment"># 1. Verify OpenSSL is installed</span>
+openssl version
+
+<span class="comment"># 2. Navigate to your key file location</span>
+cd ~/keys
+
+<span class="comment"># 3. Decrypt the key</span>
+openssl pkey -in encrypted_key.p8 -out decrypted_key.p8 -passin pass:<span class="placeholder">YOUR_PASSPHRASE</span>
+
+<span class="comment"># 4. Confirm output file was created</span>
+ls -lh decrypted_key.p8</div></div>
+      </div>
+
+      <div class="callout warn">
+        <span class="callout-icon">⚠️</span>
+        <div class="callout-body">
+          <strong>Keep decrypted_key.p8 secure</strong>
+          This file has no passphrase protection. Do not push to version control or share over unencrypted channels.
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+  let globalOS = 'win';
+
+  function setGlobalOS(os) {
+    globalOS = os;
+    document.getElementById('global-win').className = 'os-pill' + (os === 'win' ? ' active-win' : '');
+    document.getElementById('global-mac').className = 'os-pill' + (os === 'mac' ? ' active-mac' : '');
+    document.querySelectorAll('.os-code-block').forEach(block => {
+      const winTab = block.querySelector('.os-tab.win');
+      const macTab = block.querySelector('.os-tab.mac');
+      const winPanel = block.querySelector('.os-panel.win');
+      const macPanel = block.querySelector('.os-panel.mac');
+      if (winTab && macTab && winPanel && macPanel) {
+        if (os === 'win') {
+          winTab.classList.add('active'); macTab.classList.remove('active');
+          winPanel.classList.add('active'); macPanel.classList.remove('active');
+        } else {
+          macTab.classList.add('active'); winTab.classList.remove('active');
+          macPanel.classList.add('active'); winPanel.classList.remove('active');
+        }
+      }
+    });
+  }
+
+  function switchTab(btn, os, group) {
+    const block = btn.closest('.os-code-block');
+    block.querySelectorAll('.os-tab').forEach(t => t.classList.remove('active'));
+    block.querySelectorAll('.os-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    const panel = block.querySelector('.os-panel.' + os);
+    if (panel) panel.classList.add('active');
+  }
+
+  function copyActivePanel(btn) {
+    const block = btn.closest('.os-code-block');
+    const activePanel = block.querySelector('.os-panel.active .code-body');
+    if (!activePanel) return;
+    navigator.clipboard.writeText(activePanel.innerText).then(() => {
+      btn.textContent = '✓ Copied';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.innerHTML = '⎘ Copy'; btn.classList.remove('copied'); }, 2000);
+    });
+  }
+
+  function toggleSection(header) {
+    header.classList.toggle('open');
+    header.nextElementSibling.classList.toggle('open');
+  }
+
+  document.querySelectorAll('.sidebar-item').forEach(item => {
+    item.addEventListener('click', function() {
+      document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
+      this.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>
